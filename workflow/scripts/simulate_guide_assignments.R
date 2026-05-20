@@ -18,6 +18,8 @@ sink(log, type = "message")
 # Load in the necessary packages
 message("Loading packages")
 suppressPackageStartupMessages({
+  library(Matrix)
+  library(SingleCellExperiment)
   source(file.path(snakemake@scriptdir, "R_functions/simulate_perturbations.R"))
   source(file.path(snakemake@scriptdir, "R_functions/power_simulations_fun.R"))
 })
@@ -33,6 +35,10 @@ library(sceptre)
 message("Loading input and response matrix")
 response_matrix <- readRDS(snakemake@input$raw_counts)
 colnames(response_matrix) <- NULL
+if (!inherits(response_matrix, "sparseMatrix")) {
+  stop("raw_counts.rds must be a sparse Matrix object, such as dgRMatrix or dgCMatrix. ",
+       "A dense 20k gene x 200k cell matrix is too large for this pipeline.")
+}
 
 # Load in snakemake parameters
 message("Loading parameters")
@@ -47,9 +53,15 @@ message("Creating the sce object")
 num_cells <- num_cells_per_pert[length(num_cells_per_pert)] * 5 + 6000 # The 6000 is to make sure there are enough n_ctrl cells but this calculation is arbitrary otherwise
 
 # Create the raw matrix with the new number of cells
-counts <- matrix(0, nrow=nrow(response_matrix), ncol=num_cells)
-colnames(counts) <- paste("cell", 1:num_cells, sep="")
-rownames(counts) <- rownames(response_matrix)
+counts <- sparseMatrix(
+  i = integer(0),
+  j = integer(0),
+  x = numeric(0),
+  dims = c(nrow(response_matrix), num_cells),
+  dimnames = list(rownames(response_matrix), paste("cell", 1:num_cells, sep=""))
+)
+rm(response_matrix)
+gc()
 
 # Create the sce object
 sce <- SingleCellExperiment(assays=list(counts=counts))

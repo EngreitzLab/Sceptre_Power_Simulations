@@ -20,6 +20,7 @@ message("Loading packages")
 suppressPackageStartupMessages({
   library(SingleCellExperiment)
   library(sceptre)
+  library(tidyverse)
   source(file.path(snakemake@scriptdir, "R_functions/differential_expression_fun.R"))
   source(file.path(snakemake@scriptdir, "R_functions/power_simulations_fun.R"))
 })
@@ -35,7 +36,15 @@ simulated_sceptre_object <- readRDS(snakemake@input$simulated_sceptre_object)
 simulated_sce_disp <- readRDS(snakemake@input$simulated_sce_disp)
 discovery_pairs_split <- read_tsv(snakemake@input$discovery_pairs_split, col_names = c("grna_group", "response_id"))
 grna_target_data_frame <- read_tsv(snakemake@input$grna_target_data_frame)
-response_matrix <- readRDS(snakemake@input$raw_counts)
+raw_count_summary <- metadata(simulated_sce_disp)[["raw_count_summary"]]
+if (!is.null(raw_count_summary) &&
+    !is.null(raw_count_summary$average_expression_all_cells)) {
+  average_expression_all_cells <- raw_count_summary$average_expression_all_cells
+} else {
+  warning("simulated_sce_disp is missing raw_count_summary$average_expression_all_cells; ",
+          "falling back to rowData(simulated_sce_disp)$mean.")
+  average_expression_all_cells <- rowData(simulated_sce_disp)[, "mean"]
+}
 
 
 # Load params
@@ -133,7 +142,7 @@ combined_data <- data.frame(
   response_id = rownames(simulated_sce_disp),
   disp_outlier_deseq2 = rowData(simulated_sce_disp)[, "disp_outlier_deseq2"],
   dispersion = rowData(simulated_sce_disp)[, "dispersion"],
-  average_expression_all_cells = rowMeans(response_matrix),
+  average_expression_all_cells = average_expression_all_cells,
   stringsAsFactors = FALSE
 )
 

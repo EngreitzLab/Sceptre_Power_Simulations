@@ -27,8 +27,7 @@ rule create_simulated_sceptre_object:
   input:
     simulated_sce_disp = "results/{sample}/simulated_sce_disp.rds",
     grna_target_data_frame = "resources/{sample}/grna_target_data_frame.txt",
-    discovery_pairs = "resources/{sample}/discovery_pairs.txt",
-    raw_counts = "resources/{sample}/raw_counts.rds"
+    discovery_pairs = "resources/{sample}/discovery_pairs.txt"
   output:
     simulated_sceptre_object = "resources/{sample}/simulated_sceptre_object.rds"
   log: "results/{sample}/logs/create_simulated_sceptre_object.log"
@@ -48,8 +47,7 @@ rule sceptre_power_analysis:
     simulated_sceptre_object	= "resources/{sample}/simulated_sceptre_object.rds",
     simulated_sce_disp	= "results/{sample}/simulated_sce_disp.rds",
     discovery_pairs_split = "resources/{sample}/pair_splits/discovery_pairs_split_{split}.txt",
-    grna_target_data_frame = "resources/{sample}/grna_target_data_frame.txt",
-    raw_counts = "resources/{sample}/raw_counts.rds"
+    grna_target_data_frame = "resources/{sample}/grna_target_data_frame.txt"
   output:
     "results/{sample}/power_analysis_split/power_analysis_output_{split}.tsv"
   params:

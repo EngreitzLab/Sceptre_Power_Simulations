@@ -24,6 +24,7 @@ message("Sceptre Installation Complete")
 message("Loading packages")
 suppressPackageStartupMessages({
   library(sceptre)
+  library(SingleCellExperiment)
   library(tidyverse)
   library(Matrix)
   source(file.path(snakemake@scriptdir, "R_functions/differential_expression_fun.R"))
@@ -36,7 +37,13 @@ suppressPackageStartupMessages({
 simulated_sce_disp <- readRDS(snakemake@input$simulated_sce_disp)
 grna_target_data_frame <- read_tsv(snakemake@input$grna_target_data_frame)
 discovery_pairs <- read_tsv(snakemake@input$discovery_pairs)
-raw_counts <- readRDS(snakemake@input$raw_counts)
+raw_count_summary <- metadata(simulated_sce_disp)[["raw_count_summary"]]
+if (is.null(raw_count_summary) ||
+    is.null(raw_count_summary$response_n_nonzero) ||
+    is.null(raw_count_summary$response_n_umis)) {
+  stop("simulated_sce_disp is missing raw_count_summary metadata. ",
+       "Rerun the fit_dispersions rule before creating the sceptre object.")
+}
 
 
 ### SIMULATE COUNTS ========================================================
@@ -65,8 +72,8 @@ sceptre_object <- import_data(
 ### RESAMPLE THE COVARIATES ================================================
 
 # Calculate the number of response and the number of umis for each cell
-response_n_nonzero <- colSums(raw_counts > 0)
-response_n_umis <- colSums(raw_counts)
+response_n_nonzero <- raw_count_summary$response_n_nonzero
+response_n_umis <- raw_count_summary$response_n_umis
 
 # Sample the covariates with replacement from the true covariates
 # Covariate data frame

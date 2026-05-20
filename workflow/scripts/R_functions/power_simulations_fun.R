@@ -1,6 +1,5 @@
 ## Functions to perform power simulations using specified effect sizes
 
-library(tidyverse)
 library(Matrix)
 
 #' Fit negative binomial distributions using DESeq2
@@ -178,7 +177,7 @@ create_effect_size_matrix <- function(grna_pert_status, pert_guides, gene_effect
   n_ctrl_guides <- max(grna_pert_status) - n_pert_guides
   guide_effect_sizes_pert <- vapply(gene_effect_sizes, FUN = rnorm, n = n_pert_guides,
                                     sd = guide_sd, FUN.VALUE = numeric(n_pert_guides))
-  guide_effect_sizes_ctrl <- vapply(rlang::rep_along(gene_effect_sizes, 1), FUN = rnorm,
+  guide_effect_sizes_ctrl <- vapply(rep(1, length(gene_effect_sizes)), FUN = rnorm,
                                     n = n_ctrl_guides, sd = guide_sd,
                                     FUN.VALUE = numeric(n_ctrl_guides))
   guide_effect_sizes <- rbind(guide_effect_sizes_pert, guide_effect_sizes_ctrl)
@@ -219,6 +218,5 @@ center_effect_size_matrix <- function(effect_size_mat, pert_status, gene_effect_
   return(effect_size_mat)
   
 }
-
 
 
