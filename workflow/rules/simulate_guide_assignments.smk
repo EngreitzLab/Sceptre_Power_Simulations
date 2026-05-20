@@ -28,7 +28,8 @@ rule fit_dispersions:
   output:
     simulated_sce_disp = "results/{sample}/simulated_sce_disp.rds"
   params:
-    max_cells_for_dispersion = config.get("fit_dispersions", {}).get("max_cells_for_dispersion", 50000),
+    dispersion_fit_method = config.get("fit_dispersions", {}).get("method", "moments"),
+    max_cells_for_dispersion = config.get("fit_dispersions", {}).get("max_cells_for_dispersion", 5000),
     dispersion_fit_seed = config.get("fit_dispersions", {}).get("seed", 1)
   log:
     "results/{sample}/logs/fit_dispersions.log"

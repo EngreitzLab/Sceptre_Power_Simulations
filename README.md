@@ -53,7 +53,8 @@ simulate_guide_assignments:
   num_cells_per_pert: [50, 75, 100, 150, 250, 500, 750, 1000, 1400, 1800, 2500, 4000, 7500, 10000]
 
 fit_dispersions:
-  max_cells_for_dispersion: 50000  # Set to NULL to fit on all cells
+  method: "moments"  # Use "deseq2" for the original DESeq2 fit on smaller datasets
+  max_cells_for_dispersion: 5000  # Only used when method is "deseq2"
   seed: 1
 
 sceptre_power_analysis:
@@ -77,8 +78,9 @@ visualize_power_results:
   - **num_cells_per_pert**: A list of numbers representing the different counts of cells per perturbation you want to simulate. The pipeline will assess the statistical power for each specified cell count.
 
 - **fit_dispersions**:
-  - **max_cells_for_dispersion**: Maximum number of cells used for DESeq2 dispersion fitting. The pipeline still computes cell-level UMI and detection summaries from all cells, but fitting dispersions on a reproducible subset avoids holding very large DESeq2 objects in memory. Set to `NULL` to use all cells.
-  - **seed**: Random seed used when subsampling cells for dispersion fitting.
+  - **method**: Dispersion fitting method. `"moments"` estimates negative binomial dispersion with sparse matrix operations and is recommended for very large inputs. `"deseq2"` keeps the original DESeq2 fit, but DESeq2 densifies sparse matrices internally.
+  - **max_cells_for_dispersion**: Maximum number of cells used when `method` is `"deseq2"`. Set to `NULL` to use all cells.
+  - **seed**: Random seed used when subsampling cells for DESeq2 dispersion fitting.
 
 - **sceptre_power_analysis**:
   - **effect_size**: The percent decrease in gene expression you wish to simulate. For example, `0.15` represents a 15% decrease.

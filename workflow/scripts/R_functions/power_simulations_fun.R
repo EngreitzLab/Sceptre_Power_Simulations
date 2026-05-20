@@ -19,15 +19,15 @@ fit_negbinom_deseq2 <- function(response_matrix,
   disp_type <- match.arg(disp_type)
   
   # create DESeq2 object containing count data
-  dds <- DESeqDataSetFromMatrix(countData = response_matrix,
-                                colData = coldata,
-                                design = ~ 1)
+  dds <- DESeq2::DESeqDataSetFromMatrix(countData = response_matrix,
+                                        colData = coldata,
+                                        design = ~ 1)
   
   # compute size factors (removed lib size option for simplicity)
-  dds <- estimateSizeFactors(dds, type = size_factors)
+  dds <- DESeq2::estimateSizeFactors(dds, type = size_factors)
   
   # estimate dispersion
-  dds <- estimateDispersions(dds, fitType = fit_type)
+  dds <- DESeq2::estimateDispersions(dds, fitType = fit_type)
   
   # add mean expression, dispersion and cell size factors to rowData and colData of simulated_sce
   rowData(simulated_sce)[, "mean"] <- rowData(dds)[, "baseMean"]
@@ -35,17 +35,81 @@ fit_negbinom_deseq2 <- function(response_matrix,
   rowData(simulated_sce)[, "disp_outlier_deseq2"] <- rowData(dds)[, "dispOutlier"]
   
   # Sample size factors with replacement
-  calculated_size_factors <- sizeFactors(dds)
+  calculated_size_factors <- DESeq2::sizeFactors(dds)
   num_samples <- ncol(simulated_sce)
   # Sample with replacement from the original calculated_size_factors
   new_calculated_size_factors <- sample(calculated_size_factors, size = num_samples, replace = TRUE)
   colData(simulated_sce)[, "size_factors"] <- new_calculated_size_factors
   
   # store dispersion function in simulated_sce
-  metadata(simulated_sce)[["dispersionFunction"]] <- dispersionFunction(dds)
+  metadata(simulated_sce)[["dispersionFunction"]] <- DESeq2::dispersionFunction(dds)
   
   return(simulated_sce)
   
+}
+
+#' Estimate negative binomial parameters using sparse method-of-moments
+#'
+#' This avoids DESeq2's dense `as.matrix()` conversion and is intended for very
+#' large sparse count matrices where the DESeq2 fit is not memory-safe.
+fit_negbinom_moments <- function(response_matrix,
+                                 simulated_sce,
+                                 coldata,
+                                 min_total_count = 2,
+                                 min_dispersion = 1e-8) {
+  n_cells <- ncol(response_matrix)
+  if (n_cells < 2) {
+    stop("At least two cells are required to estimate gene-level dispersion.")
+  }
+
+  gene_totals <- Matrix::rowSums(response_matrix)
+  gene_means <- gene_totals / n_cells
+
+  if (inherits(response_matrix, "RsparseMatrix") && "x" %in% slotNames(response_matrix)) {
+    gene_squares <- numeric(nrow(response_matrix))
+    starts <- response_matrix@p[-length(response_matrix@p)] + 1L
+    ends <- response_matrix@p[-1L]
+    for (row_idx in seq_len(nrow(response_matrix))) {
+      if (starts[row_idx] <= ends[row_idx]) {
+        gene_squares[row_idx] <- sum(response_matrix@x[starts[row_idx]:ends[row_idx]]^2)
+      }
+    }
+  } else if (inherits(response_matrix, "CsparseMatrix") && "x" %in% slotNames(response_matrix)) {
+    gene_squares <- tabulate(response_matrix@i + 1L,
+                             weights = response_matrix@x^2,
+                             nbins = nrow(response_matrix))
+  } else {
+    gene_squares <- Matrix::rowSums(response_matrix * response_matrix)
+  }
+  gene_square_means <- gene_squares / n_cells
+
+  gene_variances <- (gene_square_means - gene_means^2) * n_cells / (n_cells - 1)
+  gene_dispersions <- (gene_variances - gene_means) / pmax(gene_means^2, .Machine$double.eps)
+
+  low_count_genes <- gene_totals < min_total_count | gene_means <= 0
+  gene_dispersions[low_count_genes] <- NA_real_
+  gene_dispersions[!is.na(gene_dispersions) & gene_dispersions < min_dispersion] <- min_dispersion
+  gene_dispersions[!is.finite(gene_dispersions)] <- NA_real_
+
+  total_umis <- coldata$total_umis
+  positive_total_umis <- total_umis[total_umis > 0]
+  if (!length(positive_total_umis)) {
+    stop("Cannot estimate size factors because all cells have zero total UMIs.")
+  }
+  size_factors <- total_umis / stats::median(positive_total_umis)
+  min_positive_size_factor <- min(size_factors[size_factors > 0], na.rm = TRUE)
+  size_factors[!is.finite(size_factors) | size_factors <= 0] <- min_positive_size_factor
+
+  rowData(simulated_sce)[, "mean"] <- gene_means
+  rowData(simulated_sce)[, "dispersion"] <- gene_dispersions
+  rowData(simulated_sce)[, "disp_outlier_deseq2"] <- FALSE
+  colData(simulated_sce)[, "size_factors"] <- sample(size_factors, size = ncol(simulated_sce), replace = TRUE)
+
+  median_dispersion <- stats::median(gene_dispersions, na.rm = TRUE)
+  metadata(simulated_sce)[["dispersionFunction"]] <- function(mu) rep(median_dispersion, length(mu))
+  metadata(simulated_sce)[["dispersion_fit_method"]] <- "moments"
+
+  return(simulated_sce)
 }
 
 ## GENERALIZABLE SIMULATION FUNCTIONS ==============================================================
@@ -218,5 +282,3 @@ center_effect_size_matrix <- function(effect_size_mat, pert_status, gene_effect_
   return(effect_size_mat)
   
 }
-
-

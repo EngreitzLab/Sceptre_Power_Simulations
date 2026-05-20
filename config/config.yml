@@ -6,9 +6,11 @@ simulate_guide_assignments:
   num_cells_per_pert: [50, 75, 100, 150, 250, 500, 750, 1000, 1400, 1800, 2500, 4000, 7500, 10000] 
 
 fit_dispersions:
-  # Use a random subset of cells when estimating DESeq2 dispersions to keep
-  # memory bounded for very large raw count matrices. Set to NULL to use all cells.
-  max_cells_for_dispersion: 50000
+  # "moments" avoids DESeq2's dense matrix conversion for very large sparse inputs.
+  # Use "deseq2" for the original DESeq2 fit on smaller datasets.
+  method: "moments"
+  # Only used when method is "deseq2". Set to NULL to fit DESeq2 on all cells.
+  max_cells_for_dispersion: 5000
   seed: 1
 
 sceptre_power_analysis:
