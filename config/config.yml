@@ -16,6 +16,8 @@ fit_dispersions:
 sceptre_power_analysis:
   effect_size: 0.15
   reps: 20
+  mem: "32G"
+  time: "4:00:00"
 
 compute_power_from_simulations:
   pval_adj_thresh: 0.1

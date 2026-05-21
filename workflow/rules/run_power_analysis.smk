@@ -57,8 +57,8 @@ rule sceptre_power_analysis:
   conda:
     "../envs/sceptre_power_simulations.yml"
   resources:
-    mem = "8G",
-    time = "1:00:00"
+    mem = config.get("sceptre_power_analysis", {}).get("mem", "32G"),
+    time = config.get("sceptre_power_analysis", {}).get("time", "4:00:00")
   script:
     "../scripts/sceptre_power_analysis.R"
 

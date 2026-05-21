@@ -59,8 +59,9 @@ guide_sd <- 0.13
 # Get all the perts to be run
 perts <- unique(discovery_pairs_split$grna_group)
 
-# Create an empty results data frame
-discovery_results <- data.frame()
+# Store per-replicate results in a list to avoid repeated full data-frame copies
+discovery_results <- list()
+discovery_result_idx <- 1L
 
 
 ### RUN POWER SIMULATIONS ===================================================
@@ -90,16 +91,21 @@ for (pert in perts) {
     
     # Simulate Counts without materializing dense genes-by-cells matrices
     message("Simulating Counts")
-    sim_counts <- sim_tapseq_sce_from_guide_status(
-      pert_object,
+    cell_ids <- colnames(assay(pert_object, "counts"))
+    simulated_response_matrix <- simulate_tapseq_counts_from_guide_status(
+      gene_means = rowData(pert_object)[, "mean"],
+      gene_dispersions = rowData(pert_object)[, "dispersion"],
+      cell_size_factors = colData(pert_object)[, "size_factors"],
       grna_pert_status = grna_pert_status,
       pert_status = pert_status,
       pert_guides = pert_guides,
       gene_effect_sizes = effect_sizes,
-      guide_sd = guide_sd
+      guide_sd = guide_sd,
+      gene_ids = rownames(pert_object),
+      cell_ids = cell_ids
     )
-    simulated_response_matrix <- as(assay(sim_counts, "counts"), "RsparseMatrix")
-
+    message("Simulated response matrix object size: ",
+            format(object.size(simulated_response_matrix), units = "auto"))
 
     # Save a temp sceptre object
     sceptre_object_use <- simulated_sceptre_object
@@ -129,15 +135,22 @@ for (pert in perts) {
     discovery_result$rep <- rep
     
     # Save the results
-    discovery_results <- data.frame(rbind(discovery_results, discovery_result))
+    discovery_results[[discovery_result_idx]] <- discovery_result
+    discovery_result_idx <- discovery_result_idx + 1L
+
+    rm(simulated_response_matrix, sceptre_object_use, discovery_result)
+    gc()
 
   }
+  rm(pert_object, grna_perts, grna_pert_status)
+  gc()
 }
 
 
 ### RUN POST COMPUTATIONS ===================================================
 
 message("Processing output.")
+discovery_results <- bind_rows(discovery_results)
 
 # Construct a combined data frame
 combined_data <- data.frame(

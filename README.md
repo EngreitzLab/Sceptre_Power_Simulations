@@ -60,6 +60,8 @@ fit_dispersions:
 sceptre_power_analysis:
   effect_size: 0.15
   reps: 20
+  mem: "32G"
+  time: "4:00:00"
 
 compute_power_from_simulations:
   pval_adj_thresh: 0.1
@@ -85,6 +87,7 @@ visualize_power_results:
 - **sceptre_power_analysis**:
   - **effect_size**: The percent decrease in gene expression you wish to simulate. For example, `0.15` represents a 15% decrease.
   - **reps**: The number of simulation replicates to run for each condition. More replicates reduce noise but increase computational time. A value of `20` is typically sufficient.
+  - **mem,time**: Snakemake resource requests for each Sceptre power-analysis split. Large gene-by-cell simulations may need more than the previous `8G` default even with sparse matrices.
 
 - **compute_power_from_simulations**:
   - **pval_adj_thresh**: The adjusted p-value threshold for determining statistical significance after applying Benjamini-Hochberg (BH) correction. The default Sceptre recommendation is `0.1`.
