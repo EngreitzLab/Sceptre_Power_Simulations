@@ -15,10 +15,12 @@ sink(log, type = "message")
 
 ### LOADING FILES ============================================================
 
-# Download Sceptre
-message("Installing Sceptre")
-devtools::install_github("katsevich-lab/sceptre")
-message("Sceptre Installation Complete")
+# Install Sceptre only if it is not already available in the environment
+if (!requireNamespace("sceptre", quietly = TRUE)) {
+  message("Installing Sceptre")
+  devtools::install_github("katsevich-lab/sceptre")
+  message("Sceptre installation complete")
+}
 
 # Load in the necessary packages
 message("Loading packages")
@@ -45,17 +47,28 @@ if (is.null(raw_count_summary) ||
        "Rerun the fit_dispersions rule before creating the sceptre object.")
 }
 
+### CREATE PLACEHOLDER COUNTS ===============================================
 
-### SIMULATE COUNTS ========================================================
-
-# Use an example pert and create the pert_object 
-result_matrix <- simulate_sample_perturbation_response(
-  pert = unique(discovery_pairs$grna_target)[[1]],
-  sce = simulated_sce_disp,
-  effect_size = 0.95,
-  guide_sd = 0.13,
-  grna_target_data_frame = grna_target_data_frame
+# The downstream power-analysis rule replaces this template response matrix
+# with simulated counts for each perturbation and replicate. Keeping the
+# template empty avoids a dense genes-by-cells simulation in this setup rule.
+cell_ids <- colnames(simulated_sce_disp)
+if (is.null(cell_ids)) {
+  cell_ids <- paste0("cell", seq_len(ncol(simulated_sce_disp)))
+  colnames(simulated_sce_disp) <- cell_ids
+}
+result_matrix <- new(
+  "dgRMatrix",
+  p = integer(nrow(simulated_sce_disp) + 1L),
+  j = integer(0),
+  x = numeric(0),
+  Dim = as.integer(c(nrow(simulated_sce_disp), ncol(simulated_sce_disp))),
+  Dimnames = list(rownames(simulated_sce_disp), cell_ids)
 )
+message("Created sparse placeholder response matrix with dimensions ",
+        nrow(result_matrix), " genes x ", ncol(result_matrix), " cells.")
+message("Placeholder response matrix object size: ",
+        format(object.size(result_matrix), units = "auto"))
 
 
 ### CREATE SCEPTRE OBJECT ==================================================

@@ -163,6 +163,131 @@ simulate_tapseq_counts <- function(gene_means, gene_dispersions, cell_size_facto
   
 }
 
+#' Simulate Perturb-seq data without materializing dense gene-by-cell matrices
+simulate_tapseq_counts_from_guide_status <- function(gene_means,
+                                                     gene_dispersions,
+                                                     cell_size_factors,
+                                                     grna_pert_status,
+                                                     pert_status,
+                                                     pert_guides,
+                                                     gene_effect_sizes,
+                                                     guide_sd,
+                                                     gene_ids = names(gene_means),
+                                                     cell_ids = names(cell_size_factors)) {
+  n_genes <- length(gene_means)
+  n_cells <- length(cell_size_factors)
+  if (is.null(gene_ids)) {
+    gene_ids <- paste0("gene", seq_len(n_genes))
+  }
+  if (is.null(cell_ids)) {
+    cell_ids <- paste0("cell", seq_len(n_cells))
+  }
+  if (is.null(names(cell_size_factors))) {
+    names(cell_size_factors) <- cell_ids
+  }
+  if (is.null(names(grna_pert_status))) {
+    names(grna_pert_status) <- cell_ids
+  }
+  if (is.null(names(pert_status))) {
+    names(pert_status) <- cell_ids
+  }
+
+  grna_pert_status <- grna_pert_status[cell_ids]
+  pert_status <- pert_status[cell_ids]
+  cell_size_factors <- cell_size_factors[cell_ids]
+  if (anyNA(grna_pert_status) || anyNA(pert_status)) {
+    stop("Perturbation status vectors must contain all simulated cell ids.")
+  }
+
+  n_pert_guides <- length(pert_guides)
+  n_ctrl_guides <- max(0, max(grna_pert_status) - n_pert_guides)
+  is_perturbed <- pert_status == 1
+  is_control <- pert_status == 0
+
+  counts_by_gene <- vector("list", n_genes)
+  columns_by_gene <- vector("list", n_genes)
+
+  message("Simulating tapseq counts with sparse row-wise sampler")
+  for (gene_idx in seq_len(n_genes)) {
+    gene_mean <- gene_means[[gene_idx]]
+    gene_dispersion <- gene_dispersions[[gene_idx]]
+    gene_effect_size <- gene_effect_sizes[[gene_idx]]
+    if (!is.finite(gene_mean) || !is.finite(gene_dispersion) ||
+        !is.finite(gene_effect_size) || gene_mean <= 0 || gene_dispersion <= 0) {
+      next
+    }
+
+    guide_effect_sizes_pert <- rnorm(n_pert_guides, mean = gene_effect_size, sd = guide_sd)
+    guide_effect_sizes_ctrl <- rnorm(n_ctrl_guides, mean = 1, sd = guide_sd)
+    guide_effect_sizes <- c(1, guide_effect_sizes_pert, guide_effect_sizes_ctrl)
+    guide_effect_sizes[guide_effect_sizes < 0] <- 0
+
+    effect_sizes <- guide_effect_sizes[grna_pert_status + 1]
+    if (any(is_perturbed)) {
+      effect_sizes[is_perturbed] <- effect_sizes[is_perturbed] +
+        gene_effect_size - mean(effect_sizes[is_perturbed])
+    }
+    if (any(is_control)) {
+      effect_sizes[is_control] <- effect_sizes[is_control] +
+        1 - mean(effect_sizes[is_control])
+    }
+    effect_sizes[effect_sizes < 0] <- 0
+
+    mu <- gene_mean * cell_size_factors * effect_sizes
+    gene_counts <- rnbinom(n_cells, mu = mu, size = 1 / gene_dispersion)
+    nonzero <- which(gene_counts != 0)
+    if (length(nonzero)) {
+      columns_by_gene[[gene_idx]] <- nonzero
+      counts_by_gene[[gene_idx]] <- gene_counts[nonzero]
+    }
+  }
+
+  nonzeros_by_gene <- lengths(columns_by_gene)
+  if (!sum(nonzeros_by_gene)) {
+    return(new(
+      "dgRMatrix",
+      p = integer(n_genes + 1L),
+      j = integer(0),
+      x = numeric(0),
+      Dim = as.integer(c(n_genes, n_cells)),
+      Dimnames = list(gene_ids, cell_ids)
+    ))
+  }
+
+  new(
+    "dgRMatrix",
+    p = as.integer(c(0, cumsum(nonzeros_by_gene))),
+    j = as.integer(unlist(columns_by_gene, use.names = FALSE) - 1L),
+    x = as.numeric(unlist(counts_by_gene, use.names = FALSE)),
+    Dim = as.integer(c(n_genes, n_cells)),
+    Dimnames = list(gene_ids, cell_ids)
+  )
+}
+
+sim_tapseq_sce_from_guide_status <- function(sce,
+                                             grna_pert_status,
+                                             pert_status,
+                                             pert_guides,
+                                             gene_effect_sizes,
+                                             guide_sd) {
+  cell_ids <- colnames(assay(sce, "counts"))
+  sim_counts <- simulate_tapseq_counts_from_guide_status(
+    gene_means = rowData(sce)[, "mean"],
+    gene_dispersions = rowData(sce)[, "dispersion"],
+    cell_size_factors = colData(sce)[, "size_factors"],
+    grna_pert_status = grna_pert_status,
+    pert_status = pert_status,
+    pert_guides = pert_guides,
+    gene_effect_sizes = gene_effect_sizes,
+    guide_sd = guide_sd,
+    gene_ids = rownames(sce),
+    cell_ids = cell_ids
+  )
+
+  SingleCellExperiment(assays = list(counts = sim_counts), rowData = rowData(sce),
+                       colData = colData(sce))
+}
+
 # guide-guide variability specific functions -------------------------------------------------------
 
 # function to randomly pick 1 expressed guide per cell

@@ -78,18 +78,19 @@ simulate_sample_perturbation_response <- function(pert, sce, effect_size, guide_
   grna_perts <- as(grna_perts, "CsparseMatrix")
   grna_pert_status <- create_guide_pert_status(pert_status, grna_perts = grna_perts, pert_guides = pert_guides)
   
-  # Create effect size matrix (sampled from negative binomial distribution around effect_size or 1)
+  # Create effect sizes and simulate counts without dense genes-by-cells matrices
   effect_sizes <- structure(rep(effect_size, nrow(pert_object)), names = rownames(pert_object))
-  es_mat <- create_effect_size_matrix(grna_pert_status, pert_guides = pert_guides,
-                                      gene_effect_sizes = effect_sizes, guide_sd = guide_sd)
-  
-  # Center effect sizes on specified gene-level effect sizes
-  es_mat <- center_effect_size_matrix(es_mat, pert_status = pert_status, gene_effect_sizes = effect_sizes)
-  es_mat_use = es_mat[, colnames(assay(pert_object, "counts"))]
   
   # Simulate Counts
   message("Simulating Counts")
-  sim_counts <- sim_tapseq_sce(pert_object, effect_size_mat = es_mat_use)
+  sim_counts <- sim_tapseq_sce_from_guide_status(
+    pert_object,
+    grna_pert_status = grna_pert_status,
+    pert_status = pert_status,
+    pert_guides = pert_guides,
+    gene_effect_sizes = effect_sizes,
+    guide_sd = guide_sd
+  )
   
   # Return the simulated response matrix as a sparse matrix
   simulated_response_matrix <- as(assay(sim_counts, "counts"), "RsparseMatrix")

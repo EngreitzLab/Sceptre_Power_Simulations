@@ -25,11 +25,12 @@ suppressPackageStartupMessages({
   source(file.path(snakemake@scriptdir, "R_functions/power_simulations_fun.R"))
 })
 
-# Download Sceptre
-library(devtools)
-message("Installing Sceptre")
-devtools::install_github("katsevich-lab/sceptre")
-message("Sceptre Installation Complete")
+# Install Sceptre only if it is not already available in the environment
+if (!requireNamespace("sceptre", quietly = TRUE)) {
+  message("Installing Sceptre")
+  devtools::install_github("katsevich-lab/sceptre")
+  message("Sceptre installation complete")
+}
 
 # Load inputs
 simulated_sceptre_object <- readRDS(snakemake@input$simulated_sceptre_object)
@@ -87,15 +88,16 @@ for (pert in perts) {
   # Loop through each rep
   for (rep in seq(reps)) {
     
-    # Create and center effect size matrices
-    es_mat <- create_effect_size_matrix(grna_pert_status, pert_guides = pert_guides,
-                                        gene_effect_sizes = effect_sizes, guide_sd = guide_sd)
-    es_mat <- center_effect_size_matrix(es_mat, pert_status = pert_status, gene_effect_sizes = effect_sizes)
-    es_mat_use <- es_mat[, colnames(assay(pert_object, "counts"))]
-
-    # Simulate Counts
+    # Simulate Counts without materializing dense genes-by-cells matrices
     message("Simulating Counts")
-    sim_counts <- sim_tapseq_sce(pert_object, effect_size_mat = es_mat_use)
+    sim_counts <- sim_tapseq_sce_from_guide_status(
+      pert_object,
+      grna_pert_status = grna_pert_status,
+      pert_status = pert_status,
+      pert_guides = pert_guides,
+      gene_effect_sizes = effect_sizes,
+      guide_sd = guide_sd
+    )
     simulated_response_matrix <- as(assay(sim_counts, "counts"), "RsparseMatrix")
 
 

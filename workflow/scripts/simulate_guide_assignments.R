@@ -24,11 +24,12 @@ suppressPackageStartupMessages({
   source(file.path(snakemake@scriptdir, "R_functions/power_simulations_fun.R"))
 })
 
-# Download Sceptre
-message("Installing Sceptre")
-library(devtools)
-devtools::install_github("katsevich-lab/sceptre")
-message("Sceptre Installation Complete")
+# Install Sceptre only if it is not already available in the environment
+if (!requireNamespace("sceptre", quietly = TRUE)) {
+  message("Installing Sceptre")
+  devtools::install_github("katsevich-lab/sceptre")
+  message("Sceptre installation complete")
+}
 library(sceptre)
 
 # Load in input and the response matrix
